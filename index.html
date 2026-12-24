@@ -1,0 +1,748 @@
+<!DOCTYPE html>
+<html lang="ka">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PDF-ების გაერთიანება</title>
+<meta name="claude:search" content="PDF ფაილების გაერთიანების ხელსაწყო. ატვირთეთ რამდენიმე PDF ან ZIP არქივი, ნახეთ თითოეული გვერდის მინიატურა, შეატრიალეთ საათის ისრის მიმართულებით, წაშალეთ ან გადაალაგეთ გვერდები და შექმენით ერთიანი PDF ფაილი ჩამოსატვირთად. წააგავს ონლაინ PDF-ორგანაიზერს ან მერჯერს.">
+<style>
+  :root{
+    --bg:#0f1115; --panel:#171a21; --panel2:#1e222b; --border:#2a2f3a;
+    --text:#e8eaed; --muted:#9aa2b1; --accent:#5b8def; --accent2:#4572c9;
+    --danger:#e2574c; --good:#3fb878; --radius:12px;
+  }
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;min-height:100vh}
+  .wrap{max-width:980px;margin:0 auto;padding:28px 18px 60px}
+  h1{font-size:22px;margin:0 0 4px}
+  .sub{color:var(--muted);font-size:14px;margin:0 0 22px;line-height:1.5}
+  .drop{
+    border:2px dashed var(--border);border-radius:var(--radius);
+    padding:28px 16px;text-align:center;cursor:pointer;background:var(--panel);
+    transition:border-color .15s,background .15s;
+  }
+  .drop.drag{border-color:var(--accent);background:#17203a}
+  .drop p{margin:6px 0;color:var(--muted);font-size:13.5px}
+  .drop strong{color:var(--text)}
+  .drop input{display:none}
+  .toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:18px 0}
+  .count{color:var(--muted);font-size:13.5px;margin-inline-end:auto}
+  button{
+    font:inherit;border:1px solid var(--border);background:var(--panel2);color:var(--text);
+    border-radius:9px;padding:9px 14px;cursor:pointer;font-size:13.5px;
+  }
+  button:hover:not(:disabled){border-color:var(--accent)}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+  button.primary:hover:not(:disabled){background:var(--accent2)}
+  button.ghost{background:transparent}
+  button.danger-ghost{background:transparent;color:var(--danger);border-color:#3a2426}
+  .grid{
+    display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:14px;margin-top:4px;
+  }
+  .card{
+    background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);
+    padding:8px;display:flex;flex-direction:column;gap:6px;position:relative;
+  }
+  .order-badge{
+    position:absolute;top:6px;left:6px;background:rgba(0,0,0,.55);color:#fff;
+    font-size:11px;font-weight:700;border-radius:6px;padding:1px 6px;z-index:2;
+  }
+  .thumb-box{
+    aspect-ratio:1/1;background:#0b0d12;border-radius:8px;overflow:hidden;
+    display:flex;align-items:center;justify-content:center;cursor:zoom-in;position:relative;
+  }
+  .thumb-box img{max-width:100%;max-height:100%;object-fit:contain;transition:transform .15s}
+  .thumb-box .loading{color:var(--muted);font-size:11px}
+  .zoom-hint{
+    position:absolute;bottom:5px;right:5px;background:rgba(0,0,0,.55);color:#fff;
+    border-radius:6px;width:20px;height:20px;display:flex;align-items:center;justify-content:center;
+    font-size:12px;pointer-events:none;
+  }
+  .caption{font-size:11px;color:var(--muted);line-height:1.3;word-break:break-all;min-height:28px}
+  .card-actions{display:flex;gap:4px;flex-wrap:wrap}
+  .card-actions button{flex:1;padding:6px 4px;font-size:15px;line-height:1}
+  .status{font-size:13px;color:var(--muted);margin:10px 0;min-height:18px}
+  .status.err{color:var(--danger)}
+  .status.ok{color:var(--good)}
+  section.result{margin-top:34px;border-top:1px solid var(--border);padding-top:22px}
+  section.result h2{font-size:17px;margin:0 0 4px}
+  .empty{color:var(--muted);font-size:13.5px;padding:30px 0;text-align:center}
+  .spinner{
+    width:16px;height:16px;border:2px solid var(--border);border-top-color:var(--accent);
+    border-radius:50%;display:inline-block;animation:spin .7s linear infinite;vertical-align:middle;margin-inline-end:6px;
+  }
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .hint{color:var(--muted);font-size:12px;margin-top:2px}
+
+  .lightbox{
+    position:fixed;inset:0;background:rgba(5,6,9,.92);z-index:50;
+    display:none;flex-direction:column;align-items:center;justify-content:center;padding:16px;
+  }
+  .lightbox.open{display:flex}
+  .lightbox-top{
+    position:absolute;top:10px;left:14px;right:14px;display:flex;align-items:center;
+    justify-content:space-between;color:var(--muted);font-size:13px;gap:10px;
+  }
+  .lightbox-top .lb-caption{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .lightbox-close{
+    background:rgba(255,255,255,.08);border:1px solid var(--border);color:var(--text);
+    border-radius:8px;width:34px;height:34px;flex:none;font-size:16px;padding:0;cursor:pointer;
+  }
+  .lightbox-stage{
+    flex:1;width:100%;display:flex;align-items:center;justify-content:center;min-height:0;position:relative;
+    overflow:hidden;
+  }
+  .lb-img-wrap{position:relative;display:inline-block;line-height:0;touch-action:none;will-change:transform;}
+  .lb-img-wrap img{display:block;max-width:85vw;max-height:72vh;width:auto;height:auto;border-radius:6px;box-shadow:0 10px 40px rgba(0,0,0,.5);user-select:none;-webkit-user-drag:none;}
+  .lightbox-nav{
+    background:rgba(255,255,255,.08);border:1px solid var(--border);color:var(--text);
+    border-radius:50%;width:42px;height:42px;font-size:18px;flex:none;cursor:pointer;
+  }
+  .lightbox-nav:disabled{opacity:.3;cursor:not-allowed}
+  .lightbox-bottom{display:flex;align-items:center;gap:10px;margin-top:14px;flex-wrap:wrap;justify-content:center}
+  .lightbox-bottom button{padding:9px 16px}
+  .lightbox-bottom button.active{border-color:var(--accent);background:#17203a}
+  #lbZoomOut,#lbZoomIn{padding:9px 14px;font-size:16px;line-height:1}
+  #lbZoomReset{padding:9px 10px;font-size:12.5px;min-width:52px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>PDF-ების გაერთიანება</h1>
+  <p class="sub">ატვირთეთ ერთი ან რამდენიმე PDF ფაილი (ან .zip არქივი, PDF-ებით, თუნდაც ფოლდერებში). თითოეული გვერდის გასწვრივ შეგიძლიათ შეატრიალოთ (საათის ისრის მიმართულებით) ან წაშალოთ, გადაალაგოთ რიგითობა, და ბოლოს — შექმნათ ერთიანი PDF ფაილი.</p>
+
+  <div class="drop" id="dropZone">
+    <p><strong>დააჭირეთ ან ჩააგდეთ ფაილები აქ</strong></p>
+    <p>მხარდაჭერილია: .pdf და .zip ფაილები</p>
+    <input id="fileInput" type="file" accept=".pdf,.zip,application/pdf,application/zip" multiple>
+  </div>
+
+  <div class="toolbar">
+    <span class="count" id="countLabel">ჯერ არაფერია ატვირთული</span>
+    <button class="ghost danger-ghost" id="clearBtn" disabled>ყველას გასუფთავება</button>
+    <button class="primary" id="mergeBtn" disabled>PDF-ის შექმნა</button>
+  </div>
+
+  <div class="status" id="status"></div>
+
+  <div class="grid" id="grid"></div>
+  <div class="empty" id="emptyMsg">გვერდები აქ გამოჩნდება ატვირთვის შემდეგ</div>
+
+  <section class="result" id="resultSection" style="display:none">
+    <h2>შედეგის გადახედვა</h2>
+    <p class="hint" id="resultHint"></p>
+    <div class="grid" id="resultGrid"></div>
+    <div class="toolbar">
+      <button class="primary" id="downloadBtn">⬇ PDF-ის ჩამოტვირთვა</button>
+      <span class="status" id="downloadStatus"></span>
+    </div>
+  </section>
+</div>
+
+<div class="lightbox" id="lightbox">
+  <div class="lightbox-top">
+    <span class="lb-caption" id="lbCaption"></span>
+    <button class="lightbox-close" id="lbClose" title="დახურვა">✕</button>
+  </div>
+  <div class="lightbox-stage" id="lightboxStage">
+    <span class="loading" id="lbLoading"><span class="spinner"></span>იტვირთება...</span>
+    <div class="lb-img-wrap" id="lbImgWrap" style="display:none">
+      <img id="lbImg" alt="">
+    </div>
+  </div>
+  <div class="lightbox-bottom">
+    <button class="lightbox-nav" id="lbPrev" title="წინა გვერდი">◀</button>
+    <button id="lbZoomOut" title="დაპატარავება">−</button>
+    <button id="lbZoomReset" title="საწყის ზომაზე დაბრუნება">100%</button>
+    <button id="lbZoomIn" title="გადიდება">+</button>
+    <button id="lbRotate" title="შეტრიალება">↻ შეტრიალება</button>
+    <button class="danger-ghost" id="lbDelete" title="წაშლა">✕ წაშლა</button>
+    <button class="lightbox-nav" id="lbNext" title="შემდეგი გვერდი">▶</button>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.2/jszip.min.js"></script>
+<script type="module">
+import * as pdfjsLib from "./vendor/pdf.min.mjs";
+pdfjsLib.GlobalWorkerOptions.workerSrc = "./vendor/pdf.worker.min.mjs";
+
+const dropZone = document.getElementById('dropZone');
+const fileInput = document.getElementById('fileInput');
+const grid = document.getElementById('grid');
+const emptyMsg = document.getElementById('emptyMsg');
+const countLabel = document.getElementById('countLabel');
+const clearBtn = document.getElementById('clearBtn');
+const mergeBtn = document.getElementById('mergeBtn');
+const statusEl = document.getElementById('status');
+const resultSection = document.getElementById('resultSection');
+const resultGrid = document.getElementById('resultGrid');
+const resultHint = document.getElementById('resultHint');
+const downloadBtn = document.getElementById('downloadBtn');
+const downloadStatus = document.getElementById('downloadStatus');
+const lightbox = document.getElementById('lightbox');
+const lightboxStage = document.getElementById('lightboxStage');
+const lbCaption = document.getElementById('lbCaption');
+const lbClose = document.getElementById('lbClose');
+const lbImgWrap = document.getElementById('lbImgWrap');
+const lbImg = document.getElementById('lbImg');
+const lbLoading = document.getElementById('lbLoading');
+const lbPrev = document.getElementById('lbPrev');
+const lbNext = document.getElementById('lbNext');
+const lbRotate = document.getElementById('lbRotate');
+const lbDelete = document.getElementById('lbDelete');
+const lbZoomIn = document.getElementById('lbZoomIn');
+const lbZoomOut = document.getElementById('lbZoomOut');
+const lbZoomReset = document.getElementById('lbZoomReset');
+
+// sourceFiles: Map<fileId, {name, bytes: Uint8Array}>
+const sourceFiles = new Map();
+// pageList: [{id, fileId, pageNumber (1-based), rotation (extra, deg), thumbUrl}]
+let pageList = [];
+let seq = 0;
+const nextId = () => 'p' + (seq++);
+
+let mergedBytes = null; // Uint8Array of last merge result
+let downloadsCap = null;
+window.claude?.use?.('downloads').then(d => { downloadsCap = d; }).catch(() => { downloadsCap = null; });
+
+function setStatus(msg, kind){
+  statusEl.textContent = msg || '';
+  statusEl.className = 'status' + (kind ? ' ' + kind : '');
+}
+
+function refreshToolbar(){
+  const n = pageList.length;
+  countLabel.textContent = n === 0 ? 'ჯერ არაფერია ატვირთული' : `სულ ${n} გვერდი`;
+  clearBtn.disabled = n === 0;
+  mergeBtn.disabled = n === 0;
+  emptyMsg.style.display = n === 0 ? 'block' : 'none';
+}
+
+function cardTemplate(p, index){
+  const card = document.createElement('div');
+  card.className = 'card';
+  card.dataset.id = p.id;
+
+  const badge = document.createElement('div');
+  badge.className = 'order-badge';
+  badge.textContent = String(index + 1);
+  card.appendChild(badge);
+
+  const thumbBox = document.createElement('div');
+  thumbBox.className = 'thumb-box';
+  if (p.thumbUrl){
+    const img = document.createElement('img');
+    img.src = p.thumbUrl;
+    img.style.transform = `rotate(${p.rotation}deg)`;
+    thumbBox.appendChild(img);
+    const zoomHint = document.createElement('span');
+    zoomHint.className = 'zoom-hint';
+    zoomHint.textContent = '🔍';
+    thumbBox.appendChild(zoomHint);
+    thumbBox.title = 'დააჭირეთ გასადიდებლად';
+    thumbBox.onclick = () => openLightbox(index);
+  } else {
+    const loading = document.createElement('span');
+    loading.className = 'loading';
+    loading.innerHTML = '<span class="spinner"></span>იტვირთება...';
+    thumbBox.appendChild(loading);
+  }
+  card.appendChild(thumbBox);
+
+  const caption = document.createElement('div');
+  caption.className = 'caption';
+  const src = sourceFiles.get(p.fileId);
+  caption.textContent = `${src ? src.name : '?'} — გვ. ${p.pageNumber}`;
+  card.appendChild(caption);
+
+  const actions = document.createElement('div');
+  actions.className = 'card-actions';
+
+  const leftBtn = document.createElement('button');
+  leftBtn.textContent = '◀';
+  leftBtn.title = 'ადრე გადატანა';
+  leftBtn.disabled = index === 0;
+  leftBtn.onclick = () => movePage(p.id, -1);
+
+  const rotBtn = document.createElement('button');
+  rotBtn.textContent = '↻';
+  rotBtn.title = 'შეტრიალება 90° (საათის ისრის მიმართულებით)';
+  rotBtn.onclick = () => rotatePage(p.id);
+
+  const delBtn = document.createElement('button');
+  delBtn.textContent = '✕';
+  delBtn.title = 'წაშლა';
+  delBtn.onclick = () => deletePage(p.id);
+
+  const rightBtn = document.createElement('button');
+  rightBtn.textContent = '▶';
+  rightBtn.title = 'მოგვიანებით გადატანა';
+  rightBtn.disabled = index === pageList.length - 1;
+  rightBtn.onclick = () => movePage(p.id, 1);
+
+  actions.append(leftBtn, rotBtn, delBtn, rightBtn);
+  card.appendChild(actions);
+
+  return card;
+}
+
+function render(){
+  grid.innerHTML = '';
+  pageList.forEach((p, i) => grid.appendChild(cardTemplate(p, i)));
+  refreshToolbar();
+  if (lightbox.classList.contains('open')) showLightbox();
+}
+
+let lightboxIndex = -1;
+let lightboxRenderSeq = 0;
+
+// --- Interactive zoom/pan inside the enlarged (lightbox) view ---
+// zoomLevel 1 = the normal "fits the screen" view. The image is rendered at a
+// higher resolution than it's displayed at (see showLightbox), so zooming in
+// via this transform stays sharp instead of just blowing up a blurry pixel grid.
+const ZOOM_MIN = 1, ZOOM_MAX = 5;
+let zoomLevel = 1, panX = 0, panY = 0;
+const activePointers = new Map(); // pointerId -> {x,y}, for drag-to-pan and pinch-to-zoom
+let pinchStartDist = 0, pinchStartZoom = 1;
+let dragLast = null; // {x,y} of the single active pointer, while panning
+
+function applyZoomTransform(){
+  lbImgWrap.style.transform = `translate(${panX}px, ${panY}px) scale(${zoomLevel})`;
+  lbImgWrap.style.cursor = zoomLevel > ZOOM_MIN ? 'grab' : 'default';
+  lbZoomOut.disabled = zoomLevel <= ZOOM_MIN + 1e-6;
+  lbZoomIn.disabled = zoomLevel >= ZOOM_MAX - 1e-6;
+  lbZoomReset.textContent = Math.round(zoomLevel * 100) + '%';
+}
+
+function clampPan(){
+  const stageRect = lightboxStage.getBoundingClientRect();
+  const rect = lbImgWrap.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  const baseWidth = rect.width / zoomLevel, baseHeight = rect.height / zoomLevel;
+  const maxX = Math.max(0, (baseWidth * zoomLevel - stageRect.width) / 2);
+  const maxY = Math.max(0, (baseHeight * zoomLevel - stageRect.height) / 2);
+  panX = Math.min(maxX, Math.max(-maxX, panX));
+  panY = Math.min(maxY, Math.max(-maxY, panY));
+}
+
+// originClientX/Y (viewport coordinates), when given, keep that screen point
+// anchored to the same spot on the image while the zoom level changes.
+function setZoom(newZoom, originClientX, originClientY){
+  newZoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, newZoom));
+  if (Math.abs(newZoom - zoomLevel) < 1e-6) return;
+  if (originClientX != null){
+    const stageRect = lightboxStage.getBoundingClientRect();
+    const cx = originClientX - (stageRect.left + stageRect.width / 2);
+    const cy = originClientY - (stageRect.top + stageRect.height / 2);
+    const ratio = newZoom / zoomLevel;
+    panX = cx - (cx - panX) * ratio;
+    panY = cy - (cy - panY) * ratio;
+  }
+  zoomLevel = newZoom;
+  if (zoomLevel <= ZOOM_MIN + 1e-6){ zoomLevel = 1; panX = 0; panY = 0; }
+  clampPan();
+  applyZoomTransform();
+}
+
+function resetZoomState(){
+  zoomLevel = 1; panX = 0; panY = 0;
+  activePointers.clear();
+  dragLast = null;
+  applyZoomTransform();
+}
+
+lbZoomIn.onclick = () => setZoom(zoomLevel * 1.5);
+lbZoomOut.onclick = () => setZoom(zoomLevel / 1.5);
+lbZoomReset.onclick = () => setZoom(1);
+
+lbImgWrap.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18;
+  setZoom(zoomLevel * factor, e.clientX, e.clientY);
+}, { passive: false });
+
+lbImgWrap.addEventListener('dblclick', (e) => {
+  setZoom(zoomLevel > 1 ? 1 : 2.5, e.clientX, e.clientY);
+});
+
+lbImgWrap.addEventListener('pointerdown', (e) => {
+  lbImgWrap.setPointerCapture(e.pointerId);
+  activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (activePointers.size === 2){
+    const pts = [...activePointers.values()];
+    pinchStartDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
+    pinchStartZoom = zoomLevel;
+    dragLast = null;
+  } else if (activePointers.size === 1){
+    dragLast = { x: e.clientX, y: e.clientY };
+  }
+});
+
+function onLightboxPointerMove(e){
+  if (!activePointers.has(e.pointerId)) return;
+  activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (activePointers.size === 2){
+    const pts = [...activePointers.values()];
+    const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
+    const midX = (pts[0].x + pts[1].x) / 2, midY = (pts[0].y + pts[1].y) / 2;
+    setZoom(pinchStartZoom * (dist / pinchStartDist), midX, midY);
+  } else if (activePointers.size === 1 && dragLast && zoomLevel > 1){
+    panX += e.clientX - dragLast.x;
+    panY += e.clientY - dragLast.y;
+    dragLast = { x: e.clientX, y: e.clientY };
+    clampPan();
+    applyZoomTransform();
+  }
+}
+lbImgWrap.addEventListener('pointermove', onLightboxPointerMove);
+
+function onLightboxPointerEnd(e){
+  activePointers.delete(e.pointerId);
+  dragLast = activePointers.size === 1 ? [...activePointers.values()][0] : null;
+}
+lbImgWrap.addEventListener('pointerup', onLightboxPointerEnd);
+lbImgWrap.addEventListener('pointercancel', onLightboxPointerEnd);
+
+// Renders a page at high resolution for the lightbox (zoomed view). Rendered
+// noticeably larger than its on-screen "fit" size so interactive zooming
+// (above) stays sharp instead of just stretching a blurry image.
+async function renderLightboxPage(p, maxDim){
+  const src = sourceFiles.get(p.fileId);
+  if (!src) return null;
+  const loadingTask = pdfjsLib.getDocument({ data: src.bytes.slice() });
+  const doc = await loadingTask.promise;
+  const page = await doc.getPage(p.pageNumber);
+  const totalRotation = (((page.rotate || 0) + p.rotation) % 360 + 360) % 360;
+  const naturalViewport = page.getViewport({ scale: 1, rotation: totalRotation });
+  const scale = maxDim / Math.max(naturalViewport.width, naturalViewport.height);
+  const viewport = page.getViewport({ scale, rotation: totalRotation });
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.ceil(viewport.width);
+  canvas.height = Math.ceil(viewport.height);
+  const ctx = canvas.getContext('2d');
+  await page.render({ canvasContext: ctx, viewport }).promise;
+  const url = canvas.toDataURL('image/png');
+
+  loadingTask.destroy();
+  return { url };
+}
+
+function openLightbox(index){
+  lightboxIndex = index;
+  lightbox.classList.add('open');
+  document.addEventListener('keydown', onLightboxKey);
+  showLightbox();
+}
+
+function closeLightbox(){
+  lightboxIndex = -1;
+  lightbox.classList.remove('open');
+  document.removeEventListener('keydown', onLightboxKey);
+}
+
+function onLightboxKey(e){
+  if (e.key === 'Escape') closeLightbox();
+  else if (e.key === 'ArrowLeft') stepLightbox(-1);
+  else if (e.key === 'ArrowRight') stepLightbox(1);
+}
+
+function stepLightbox(dir){
+  const newIdx = lightboxIndex + dir;
+  if (newIdx < 0 || newIdx >= pageList.length) return;
+  lightboxIndex = newIdx;
+  showLightbox();
+}
+
+async function showLightbox(){
+  if (!pageList.length){ closeLightbox(); return; }
+  if (lightboxIndex >= pageList.length) lightboxIndex = pageList.length - 1;
+  if (lightboxIndex < 0) lightboxIndex = 0;
+  const p = pageList[lightboxIndex];
+  const src = sourceFiles.get(p.fileId);
+  lbCaption.textContent = `${src ? src.name : '?'} — გვ. ${p.pageNumber}  (${lightboxIndex + 1}/${pageList.length})`;
+  lbPrev.disabled = lightboxIndex === 0;
+  lbNext.disabled = lightboxIndex === pageList.length - 1;
+  lbImgWrap.style.display = 'none';
+  lbLoading.style.display = 'inline-flex';
+  resetZoomState();
+  const mySeq = ++lightboxRenderSeq;
+  const fitDim = Math.min(window.innerWidth * 0.85, window.innerHeight * 0.72, 1600) || 900;
+  const renderDim = Math.min(fitDim * 3, 3000); // headroom for the interactive zoom above
+  try{
+    const result = await renderLightboxPage(p, renderDim);
+    if (mySeq !== lightboxRenderSeq) return; // a newer page was requested meanwhile
+    lbImg.src = result.url;
+    lbImgWrap.style.display = 'inline-block';
+  } catch(e){
+    console.error(e);
+    setStatus('ვერ ჩაიტვირთა გვერდის დიდი ხედი.', 'err');
+  } finally {
+    if (mySeq === lightboxRenderSeq) lbLoading.style.display = 'none';
+  }
+}
+
+lbClose.onclick = closeLightbox;
+// Close on any click on the dark background itself — the outer lightbox, the
+// stage area around the image, or the empty margin of the image wrapper —
+// but not on the image, the top/bottom bars, or their buttons.
+lightbox.addEventListener('click', (e) => {
+  if (e.target === lightbox || e.target === lightboxStage || e.target === lbImgWrap) closeLightbox();
+});
+lbPrev.onclick = () => stepLightbox(-1);
+lbNext.onclick = () => stepLightbox(1);
+lbRotate.onclick = () => {
+  const p = pageList[lightboxIndex];
+  if (p) rotatePage(p.id); // render() refreshes the lightbox image too
+};
+lbDelete.onclick = () => {
+  const p = pageList[lightboxIndex];
+  if (p) deletePage(p.id); // render() refreshes or closes the lightbox too
+};
+
+function rotatePage(id){
+  const p = pageList.find(x => x.id === id);
+  if (!p) return;
+  p.rotation = (p.rotation + 90) % 360;
+  render();
+}
+
+function deletePage(id){
+  pageList = pageList.filter(x => x.id !== id);
+  render();
+}
+
+function movePage(id, dir){
+  const idx = pageList.findIndex(x => x.id === id);
+  if (idx < 0) return;
+  const newIdx = idx + dir;
+  if (newIdx < 0 || newIdx >= pageList.length) return;
+  const [item] = pageList.splice(idx, 1);
+  pageList.splice(newIdx, 0, item);
+  render();
+}
+
+async function renderThumbnail(fileId, pageNumber){
+  const src = sourceFiles.get(fileId);
+  if (!src) return null;
+  try{
+    const loadingTask = pdfjsLib.getDocument({ data: src.bytes.slice() });
+    const doc = await loadingTask.promise;
+    const page = await doc.getPage(pageNumber);
+    const baseViewport = page.getViewport({ scale: 1 });
+    const targetWidth = 300;
+    const scale = targetWidth / Math.max(baseViewport.width, baseViewport.height);
+    const viewport = page.getViewport({ scale });
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.ceil(viewport.width);
+    canvas.height = Math.ceil(viewport.height);
+    const ctx = canvas.getContext('2d');
+    await page.render({ canvasContext: ctx, viewport }).promise;
+    const url = canvas.toDataURL('image/png');
+    loadingTask.destroy();
+    return url;
+  } catch(e){
+    console.error('thumbnail failed', e);
+    return null;
+  }
+}
+
+async function addPdfSource(name, bytes){
+  const fileId = 'f' + (seq++);
+  sourceFiles.set(fileId, { name, bytes });
+  let numPages = 0;
+  try{
+    const loadingTask = pdfjsLib.getDocument({ data: bytes.slice() });
+    const doc = await loadingTask.promise;
+    numPages = doc.numPages;
+    loadingTask.destroy();
+  } catch(e){
+    console.error('failed to open', name, e);
+    if (e?.name === 'PasswordException'){
+      setStatus(`ფაილი "${name}" დაცულია პაროლით — ჯერ მოხსენით დაცვა და თავიდან ატვირთეთ.`, 'err');
+    } else {
+      setStatus(`ვერ გაიხსნა ფაილი "${name}": ${e?.message || e?.name || e}`, 'err');
+    }
+    sourceFiles.delete(fileId);
+    return;
+  }
+  const newPages = [];
+  for (let n = 1; n <= numPages; n++){
+    const entry = { id: nextId(), fileId, pageNumber: n, rotation: 0, thumbUrl: null };
+    newPages.push(entry);
+  }
+  pageList = pageList.concat(newPages);
+  render();
+  // render thumbnails progressively
+  for (const entry of newPages){
+    renderThumbnail(fileId, entry.pageNumber).then(url => {
+      entry.thumbUrl = url;
+      // update only this card in place if still present
+      const idx = pageList.indexOf(entry);
+      if (idx >= 0) render();
+    });
+  }
+}
+
+async function handleFiles(fileListLike){
+  const files = Array.from(fileListLike);
+  if (!files.length) return;
+  setStatus(`მუშავდება ${files.length} ფაილი...`);
+  for (const file of files){
+    const lower = file.name.toLowerCase();
+    try{
+      if (lower.endsWith('.zip')){
+        const buf = new Uint8Array(await file.arrayBuffer());
+        const zip = await JSZip.loadAsync(buf);
+        const entries = Object.values(zip.files)
+          .filter(e => !e.dir && e.name.toLowerCase().endsWith('.pdf'))
+          .sort((a, b) => a.name.localeCompare(b.name));
+        if (!entries.length){
+          setStatus(`არქივში "${file.name}" PDF ფაილი ვერ მოიძებნა.`, 'err');
+          continue;
+        }
+        for (const entry of entries){
+          const pdfBytes = new Uint8Array(await entry.async('arraybuffer'));
+          const shortName = entry.name.split('/').pop();
+          await addPdfSource(`${file.name} / ${shortName}`, pdfBytes);
+        }
+      } else if (lower.endsWith('.pdf')){
+        const pdfBytes = new Uint8Array(await file.arrayBuffer());
+        await addPdfSource(file.name, pdfBytes);
+      } else {
+        setStatus(`"${file.name}" — მხარდაუჭერელი ფორმატი (საჭიროა .pdf ან .zip).`, 'err');
+      }
+    } catch(e){
+      console.error(e);
+      setStatus(`შეცდომა ფაილის "${file.name}" დამუშავებისას: ${e?.message || e?.name || e}`, 'err');
+    }
+  }
+  if (!statusEl.classList.contains('err')) setStatus('');
+}
+
+dropZone.addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', (e) => { handleFiles(e.target.files); fileInput.value = ''; });
+['dragenter','dragover'].forEach(evt => dropZone.addEventListener(evt, (e) => {
+  e.preventDefault(); dropZone.classList.add('drag');
+}));
+['dragleave','drop'].forEach(evt => dropZone.addEventListener(evt, (e) => {
+  e.preventDefault(); dropZone.classList.remove('drag');
+}));
+dropZone.addEventListener('drop', (e) => {
+  if (e.dataTransfer?.files?.length) handleFiles(e.dataTransfer.files);
+});
+
+clearBtn.addEventListener('click', () => {
+  pageList = [];
+  sourceFiles.clear();
+  mergedBytes = null;
+  resultSection.style.display = 'none';
+  resultGrid.innerHTML = '';
+  setStatus('');
+  render();
+});
+
+async function renderResultThumbnail(bytes, pageNumber){
+  const loadingTask = pdfjsLib.getDocument({ data: bytes.slice() });
+  const doc = await loadingTask.promise;
+  const page = await doc.getPage(pageNumber);
+  const baseViewport = page.getViewport({ scale: 1 });
+  const targetWidth = 300;
+  const scale = targetWidth / Math.max(baseViewport.width, baseViewport.height);
+  const viewport = page.getViewport({ scale });
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.ceil(viewport.width);
+  canvas.height = Math.ceil(viewport.height);
+  const ctx = canvas.getContext('2d');
+  await page.render({ canvasContext: ctx, viewport }).promise;
+  const url = canvas.toDataURL('image/png');
+  loadingTask.destroy();
+  return url;
+}
+
+mergeBtn.addEventListener('click', async () => {
+  if (!pageList.length) return;
+  mergeBtn.disabled = true;
+  setStatus('PDF-ი იქმნება...');
+  downloadStatus.textContent = '';
+  try{
+    const { PDFDocument, degrees } = PDFLib;
+    const outDoc = await PDFDocument.create();
+
+    const libDocCache = new Map();
+    for (const p of pageList){
+      if (!libDocCache.has(p.fileId)){
+        const src = sourceFiles.get(p.fileId);
+        const libDoc = await PDFDocument.load(src.bytes, { ignoreEncryption: true });
+        libDocCache.set(p.fileId, libDoc);
+      }
+      const libDoc = libDocCache.get(p.fileId);
+      const [copied] = await outDoc.copyPages(libDoc, [p.pageNumber - 1]);
+      const baseAngle = copied.getRotation().angle || 0;
+      copied.setRotation(degrees((baseAngle + p.rotation) % 360));
+      outDoc.addPage(copied);
+    }
+    mergedBytes = await outDoc.save();
+
+    resultGrid.innerHTML = '';
+    resultHint.textContent = `სულ ${pageList.length} გვერდი. ეს არის საბოლოო ფაილის გადახედვა — თუ ყველაფერი კარგადაა, დააჭირეთ ჩამოტვირთვას.`;
+    resultSection.style.display = 'block';
+    setStatus('მზადდება გადახედვა...');
+
+    const total = pageList.length;
+    for (let i = 0; i < total; i++){
+      const box = document.createElement('div');
+      box.className = 'card';
+      const badge = document.createElement('div');
+      badge.className = 'order-badge';
+      badge.textContent = String(i + 1);
+      box.appendChild(badge);
+      const thumbBox = document.createElement('div');
+      thumbBox.className = 'thumb-box';
+      thumbBox.innerHTML = '<span class="loading"><span class="spinner"></span></span>';
+      box.appendChild(thumbBox);
+      resultGrid.appendChild(box);
+      renderResultThumbnail(mergedBytes, i + 1).then(url => {
+        thumbBox.innerHTML = '';
+        const img = document.createElement('img');
+        img.src = url;
+        thumbBox.appendChild(img);
+      }).catch(() => { thumbBox.innerHTML = '⚠'; });
+    }
+    setStatus('მზადაა.', 'ok');
+    resultSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch(e){
+    console.error(e);
+    setStatus(`ვერ მოხერხდა PDF-ის შექმნა: ${e?.message || e?.name || e}`, 'err');
+  } finally {
+    mergeBtn.disabled = false;
+  }
+});
+
+downloadBtn.addEventListener('click', async () => {
+  if (!mergedBytes){ return; }
+  downloadStatus.textContent = '';
+  if (!downloadsCap){
+    downloadsCap = await window.claude?.use?.('downloads').catch(() => null);
+  }
+  if (!downloadsCap){
+    downloadStatus.textContent = 'ჩამოტვირთვა ამ გარემოში ხელმისაწვდომი არ არის.';
+    return;
+  }
+  try{
+    const blob = new Blob([mergedBytes], { type: 'application/pdf' });
+    const stamp = new Date().toISOString().slice(0,10);
+    await downloadsCap.save({ filename: `merged-${stamp}.pdf`, data: blob });
+    downloadStatus.textContent = 'ჩამოტვირთვა გაიგზავნა ✓';
+  } catch(e){
+    console.error(e);
+    downloadStatus.textContent = 'ჩამოტვირთვა ვერ შესრულდა.';
+  }
+});
+
+render();
+</script>
+</body>
+</html>
